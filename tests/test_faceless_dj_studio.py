@@ -603,6 +603,7 @@ def test_voice_conversion_reference_upload_and_settings_are_local_and_persistent
     with TestClient(app) as client:
         initial = client.get("/api/voice-conversion").json()
         assert initial["enabled"] is False
+        assert initial["device"] == "auto"
         assert initial["runtime"]["active"] is False
 
         with reference.open("rb") as audio:
@@ -613,20 +614,87 @@ def test_voice_conversion_reference_upload_and_settings_are_local_and_persistent
         assert uploaded.status_code == 200
         reference_id = uploaded.json()["reference"]["id"]
 
-        enabled = client.put("/api/voice-conversion", json={"enabled": True, "reference_id": reference_id})
+        enabled = client.put(
+            "/api/voice-conversion",
+            json={"enabled": True, "reference_id": reference_id, "device": "cpu"},
+        )
         assert enabled.status_code == 200
         assert enabled.json()["enabled"] is True
         assert enabled.json()["referenceId"] == reference_id
+        assert enabled.json()["device"] == "cpu"
         assert enabled.json()["runtime"]["active"] is False
+        assert enabled.json()["runtime"]["devicePreference"] == "cpu"
+
+        invalid_device = client.put("/api/voice-conversion", json={"device": "tpu"})
+        assert invalid_device.status_code == 422
 
         settings = client.get("/api/station/settings").json()
         assert settings["voiceConversionEnabled"] is True
         assert settings["voiceConversionReferenceId"] == reference_id
+        assert settings["voiceConversionDevice"] == "cpu"
         assert settings["voiceReferences"][0]["id"] == reference_id
 
     restored = BroadcastEngine(config)
     assert restored.voice_conversion_settings()["enabled"] is True
     assert restored.voice_conversion_settings()["referenceId"] == reference_id
+    assert restored.voice_conversion_settings()["device"] == "cpu"
+
+
+def test_meanvc2_worker_receives_explicit_cpu_device(tmp_path: Path, monkeypatch):
+    controller = MeanVC2Controller(StudioConfig(storage_dir=tmp_path / "studio"))
+    reference_id = "a" * 32
+    controller.reference_dir.mkdir(parents=True, exist_ok=True)
+    (controller.reference_dir / f"{reference_id}.wav").write_bytes(b"reference")
+    monkeypatch.setattr(controller, "runtime_files", lambda: [])
+
+    class FakeInput:
+        def __init__(self):
+            self.closed = False
+
+        def is_closing(self):
+            return self.closed
+
+        def close(self):
+            self.closed = True
+
+    class FakeOutput:
+        async def readline(self):
+            return b'{"type":"ready","device":"cpu"}\n'
+
+    class FakeStderr:
+        async def readline(self):
+            return b""
+
+    class FakeProcess:
+        def __init__(self):
+            self.stdin = FakeInput()
+            self.stdout = FakeOutput()
+            self.stderr = FakeStderr()
+            self.returncode = None
+
+        async def wait(self):
+            self.returncode = 0
+            return 0
+
+        def kill(self):
+            self.returncode = -9
+
+    process = FakeProcess()
+    command = []
+
+    async def create_process(*args, **_kwargs):
+        command.extend(args)
+        return process
+
+    monkeypatch.setattr("faceless_dj_studio.meanvc2.asyncio.create_subprocess_exec", create_process)
+
+    async def exercise():
+        await controller.start(reference_id, "cpu")
+        assert command[command.index("--device") + 1] == "cpu"
+        assert controller.status()["activeDevice"] == "cpu"
+        await controller.stop()
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg/FFprobe not installed")
@@ -752,7 +820,7 @@ def test_duplicate_live_start_does_not_restart_source_decoder(tmp_path: Path, mo
     engine = BroadcastEngine(StudioConfig(storage_dir=tmp_path / "studio"))
     calls = {"meanvc_start": 0, "live_decoder": 0}
 
-    async def start_meanvc(_reference_id):
+    async def start_meanvc(_reference_id, _device):
         calls["meanvc_start"] += 1
         await asyncio.sleep(0.1)
 

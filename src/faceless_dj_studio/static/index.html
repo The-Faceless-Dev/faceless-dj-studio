@@ -154,6 +154,7 @@
                 <select id="voice-conversion-reference"><option value="">No target voice reference</option></select>
                 <button type="button" id="voice-reference-remove" class="quiet-button" title="Remove selected target voice" aria-label="Remove selected target voice">Remove</button>
               </div>
+              <label class="voice-device-row" for="voice-conversion-device"><span>Processing device</span><select id="voice-conversion-device"><option value="auto">Automatic</option><option value="cpu">CPU</option><option value="cuda">GPU</option></select></label>
               <p class="voice-conversion-status" id="voice-conversion-status" role="status">Voice conversion is off.</p>
             </div>
             <button type="button" id="go-live" class="go-live-button"><span aria-hidden="true">♩</span><span>Go Live (Interject)</span></button>

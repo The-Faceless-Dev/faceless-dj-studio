@@ -45,6 +45,7 @@ class LiveInputRequest(BaseModel):
 class VoiceConversionSettingsRequest(BaseModel):
     enabled: bool = False
     reference_id: str | None = Field(default=None, max_length=32)
+    device: str | None = Field(default=None, pattern="^(auto|cpu|cuda)$")
 
 
 class DirectoryConfigRequest(BaseModel):
@@ -152,7 +153,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
     @app.put("/api/voice-conversion")
     async def update_voice_conversion(request: VoiceConversionSettingsRequest):
         try:
-            return engine.update_voice_conversion(request.enabled, request.reference_id)
+            return engine.update_voice_conversion(request.enabled, request.reference_id, request.device)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except RuntimeError as exc:

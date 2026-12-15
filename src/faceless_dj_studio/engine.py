@@ -82,6 +82,7 @@ class BroadcastEngine:
         self.meanvc2 = MeanVC2Controller(config)
         self.voice_conversion_enabled = False
         self.voice_conversion_reference_id: str | None = None
+        self.voice_conversion_device = config.meanvc2_device
         self._input_level = 0.0
         self._track_offset_seconds = 0.0
         self._playlist_index = 0
@@ -203,6 +204,10 @@ class BroadcastEngine:
             self.live_start_fx_seconds = self._bounded_setting(data.get("liveStartFxSeconds"), 1.3, 0.1, 30.0)
             self.live_end_fx_seconds = self._bounded_setting(data.get("liveEndFxSeconds"), 1.7, 0.1, 30.0)
             self.voice_conversion_enabled = bool(data.get("voiceConversionEnabled", False))
+            saved_device = data.get("voiceConversionDevice")
+            if isinstance(saved_device, str) and saved_device in {"auto", "cpu", "cuda"}:
+                self.voice_conversion_device = saved_device
+            self.meanvc2.set_device_preference(self.voice_conversion_device)
             reference_id = data.get("voiceConversionReferenceId")
             if isinstance(reference_id, str):
                 try:
@@ -264,6 +269,7 @@ class BroadcastEngine:
             "liveEndFxSeconds": self.live_end_fx_seconds,
             "voiceConversionEnabled": self.voice_conversion_enabled,
             "voiceConversionReferenceId": self.voice_conversion_reference_id,
+            "voiceConversionDevice": self.voice_conversion_device,
             "directoryApiBaseUrl": self._directory_api_base_url,
             "directoryStationId": self._directory_station_id,
         }
@@ -300,10 +306,13 @@ class BroadcastEngine:
             "liveEndFxSeconds": self.live_end_fx_seconds,
             "voiceConversionEnabled": self.voice_conversion_enabled,
             "voiceConversionReferenceId": self.voice_conversion_reference_id,
+            "voiceConversionDevice": self.voice_conversion_device,
             "voiceReferences": self.meanvc2.list_references(),
         }
 
-    def update_voice_conversion(self, enabled: bool, reference_id: str | None) -> dict[str, object]:
+    def update_voice_conversion(
+        self, enabled: bool, reference_id: str | None, device: str | None = None,
+    ) -> dict[str, object]:
         if self.is_active and self._live_input:
             raise RuntimeError("Return to the playlist before changing live voice conversion settings.")
         if enabled:
@@ -312,6 +321,9 @@ class BroadcastEngine:
             self.meanvc2.reference_path(reference_id)
         elif reference_id:
             self.meanvc2.reference_path(reference_id)
+        if device is not None:
+            self.meanvc2.set_device_preference(device)
+            self.voice_conversion_device = device
         self.voice_conversion_enabled = enabled
         self.voice_conversion_reference_id = reference_id or None
         self._save_settings()
@@ -321,6 +333,7 @@ class BroadcastEngine:
         return {
             "enabled": self.voice_conversion_enabled,
             "referenceId": self.voice_conversion_reference_id,
+            "device": self.voice_conversion_device,
             "runtime": self.meanvc2.status(),
         }
 
@@ -616,7 +629,7 @@ class BroadcastEngine:
             if not self.voice_conversion_reference_id:
                 raise ValueError("Upload and select a target voice reference before starting converted live input.")
             voice_started = not bool(self.meanvc2.process and self.meanvc2.process.returncode is None)
-            await self.meanvc2.start(self.voice_conversion_reference_id)
+            await self.meanvc2.start(self.voice_conversion_reference_id, self.voice_conversion_device)
         async with self._lock:
             if self.is_active and self._live_input == live_input:
                 ready = self._live_ready

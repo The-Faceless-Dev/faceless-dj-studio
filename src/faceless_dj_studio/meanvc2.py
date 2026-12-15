@@ -38,6 +38,7 @@ class MeanVC2Controller:
         self._starting_reference_id: str | None = None
         self.active_reference_id: str | None = None
         self.active_device: str | None = None
+        self.device_preference = config.meanvc2_device
         self.last_error: str | None = None
         self.last_rtf: float | None = None
         self.total_input_frames = 0
@@ -85,7 +86,7 @@ class MeanVC2Controller:
             "missingFiles": missing,
             "runtimeRoot": str(self.runtime_root),
             "model": "MeanVC2 40ms + 40ms context",
-            "devicePreference": self.config.meanvc2_device,
+            "devicePreference": self.device_preference,
             "active": bool(self.process and self.process.returncode is None),
             "activeDevice": self.active_device,
             "activeReferenceId": self.active_reference_id,
@@ -176,8 +177,15 @@ class MeanVC2Controller:
         path.unlink(missing_ok=True)
         path.with_suffix(path.suffix + ".json").unlink(missing_ok=True)
 
-    async def start(self, reference_id: str) -> None:
+    def set_device_preference(self, device: str) -> None:
+        if device not in {"auto", "cpu", "cuda"}:
+            raise ValueError("MeanVC2 device must be auto, cpu, or cuda.")
+        self.device_preference = device
+
+    async def start(self, reference_id: str, device: str | None = None) -> None:
         async with self._lifecycle_lock:
+            if device is not None:
+                self.set_device_preference(device)
             await self._start_locked(reference_id)
 
     async def _start_locked(self, reference_id: str) -> None:
@@ -202,7 +210,7 @@ class MeanVC2Controller:
             self.process = await asyncio.create_subprocess_exec(
                 str(self.runtime_python), str(self.worker_script),
                 "--root", str(self.runtime_root), "--target", str(target),
-                "--device", self.config.meanvc2_device,
+                "--device", self.device_preference,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,

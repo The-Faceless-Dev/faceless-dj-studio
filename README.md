@@ -145,6 +145,13 @@ separate CC BY-SA 3.0 terms. Review the upstream licenses and attribution
 notices before redistributing downloaded model files. See
 [`docs/voice-conversion.md`](docs/voice-conversion.md).
 
+Choose `Automatic`, `CPU`, or `GPU` in the live voice-conversion controls.
+Automatic uses CUDA when available and otherwise CPU. The choice is saved with
+local station settings; choosing CPU does not require reinstalling the runtime.
+For a machine without an NVIDIA GPU, install with `-VoiceDevice cpu` on Windows
+or `--voice-device=cpu` on Linux. CPU conversion can be slower than real time;
+check the displayed RTF and buffered-silence status on the target computer.
+
 ## Configuration
 
 Defaults work without an `.env` file. Set environment variables before launch
@@ -161,7 +168,7 @@ only when changing a default:
 | `FFPROBE_BINARY` | `ffprobe` | FFprobe executable or absolute path. |
 | `FACELESS_DJ_MEANVC2_ROOT` | `<storage>/runtime/MeanVC2` | Optional isolated voice-conversion runtime. |
 | `FACELESS_DJ_MEANVC2_PYTHON` | `<root>/venv/.../python` | Override its Python interpreter. |
-| `FACELESS_DJ_MEANVC2_DEVICE` | `auto` | Voice-conversion device preference: `auto`, `cuda`, or `cpu`. |
+| `FACELESS_DJ_MEANVC2_DEVICE` | `auto` | Initial voice-conversion device preference (`auto`, `cuda`, or `cpu`); a saved Studio selection takes precedence. |
 
 No site API secret is needed in the environment. The publish token is entered
 in Settings and stored in the OS credential store.

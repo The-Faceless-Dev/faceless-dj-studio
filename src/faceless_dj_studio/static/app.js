@@ -24,7 +24,7 @@ const DEFAULT_SETTINGS = {
   spacerVariabilitySeconds: 0, liveStartFxTrackId: null, liveStartFxEnabled: true,
   liveStartFxSeconds: 1.3, liveEndFxTrackId: null, liveEndFxEnabled: true,
   liveEndFxSeconds: 1.7, voiceConversionEnabled: false,
-  voiceConversionReferenceId: null, voiceReferences: [],
+  voiceConversionReferenceId: null, voiceConversionDevice: "auto", voiceReferences: [],
 };
 
 async function request(path, options = {}) {
@@ -197,7 +197,7 @@ function renderSettings() {
     "#repeat-mode", "#standby-track", "#spacer-enabled", "#spacer-track", "#spacer-duration", "#spacer-variability",
     "#live-start-fx", "#live-start-fx-duration", "#start-fx-toggle", "#live-end-fx", "#live-end-fx-duration", "#end-fx-toggle",
     "#sort-playlist", "#live-source-type", "#live-device", "#live-url", "#refresh-inputs", "#go-live", "#return-playlist",
-    "#voice-conversion-enabled", "#voice-reference-upload", "#voice-conversion-reference", "#voice-reference-remove",
+    "#voice-conversion-enabled", "#voice-reference-upload", "#voice-conversion-reference", "#voice-reference-remove", "#voice-conversion-device",
   ];
   stationControls.forEach((selector) => { $(selector).disabled = !stationApiAvailable; });
   const selectValues = [
@@ -235,8 +235,10 @@ function renderSettings() {
   }
   if (document.activeElement !== referenceSelect) referenceSelect.value = referenceValue;
   $("#voice-conversion-enabled").checked = Boolean(stationSettings.voiceConversionEnabled);
+  const deviceSelect = $("#voice-conversion-device");
+  if (document.activeElement !== deviceSelect) deviceSelect.value = stationSettings.voiceConversionDevice;
   const liveInputActive = stationStatus.activeSource === "live";
-  ["#voice-conversion-enabled", "#voice-reference-upload", "#voice-conversion-reference", "#voice-reference-remove"]
+  ["#voice-conversion-enabled", "#voice-reference-upload", "#voice-conversion-reference", "#voice-reference-remove", "#voice-conversion-device"]
     .forEach((selector) => { $(selector).disabled = !stationApiAvailable || liveInputActive; });
   $("#voice-reference-remove").disabled ||= !referenceValue;
   const runtime = stationStatus.voiceConversion?.runtime || {};
@@ -676,10 +678,12 @@ async function saveVoiceConversionSettings() {
       body: JSON.stringify({
         enabled: $("#voice-conversion-enabled").checked,
         reference_id: $("#voice-conversion-reference").value || null,
+        device: $("#voice-conversion-device").value,
       }),
     });
     stationSettings.voiceConversionEnabled = result.enabled;
     stationSettings.voiceConversionReferenceId = result.referenceId;
+    stationSettings.voiceConversionDevice = result.device;
     await refresh();
   } catch (error) {
     setMessage(error.message, true);
@@ -689,6 +693,7 @@ async function saveVoiceConversionSettings() {
 
 $("#voice-conversion-enabled").addEventListener("change", () => void saveVoiceConversionSettings());
 $("#voice-conversion-reference").addEventListener("change", () => void saveVoiceConversionSettings());
+$("#voice-conversion-device").addEventListener("change", () => void saveVoiceConversionSettings());
 $("#voice-reference-upload").addEventListener("click", () => $("#voice-reference-file").click());
 $("#voice-reference-file").addEventListener("change", async (event) => {
   const file = event.currentTarget.files?.[0];
@@ -699,7 +704,11 @@ $("#voice-reference-file").addEventListener("change", async (event) => {
     const uploaded = await request("/api/voice-conversion/references", { method: "POST", body });
     await request("/api/voice-conversion", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: $("#voice-conversion-enabled").checked, reference_id: uploaded.reference.id }),
+      body: JSON.stringify({
+        enabled: $("#voice-conversion-enabled").checked,
+        reference_id: uploaded.reference.id,
+        device: $("#voice-conversion-device").value,
+      }),
     });
     setMessage(`Target voice added: ${uploaded.reference.name}`);
     await refresh();
