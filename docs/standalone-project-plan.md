@@ -28,4 +28,4 @@ Package the existing Faceless DJ broadcaster as an independent Windows/Linux rep
 - [x] Live HTTP smoke test returns 200 for the UI, health, static assets, and status endpoints.
 - [x] Fresh MeanVC2 source checkout, CUDA 12.1 PyTorch environment, and all five pinned model files install successfully on the local RTX 3080.
 - [x] Standalone Studio live-input conversion smoke test succeeds with the fresh model install on CUDA and emits an 8-second MP3.
-- [ ] Verify the committed project from a clean Git clone before handoff.
+- [x] Verify the committed project from a clean Git clone: install script succeeds, all 28 tests pass, and the console entry point runs.
